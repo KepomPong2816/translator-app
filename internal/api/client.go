@@ -19,7 +19,7 @@ var (
 	ErrUpstream     = errors.New("backend translation error")
 )
 
-// Config configures the backend API client. It only stores the user's Sanctum token
+// Config configures the backend API client. It only stores the user's bearer token
 // and backend URL; third-party translation keys never reside in the desktop client.
 type Config struct {
 	BaseURL string
@@ -85,7 +85,7 @@ func NewClient(cfg Config) (*Client, error) {
 	}
 	token := strings.TrimSpace(cfg.Token)
 	if token == "" {
-		return nil, errors.New("backend Sanctum API token is required")
+		return nil, errors.New("backend API token is required")
 	}
 	return &Client{
 		baseURL:    baseURL,
@@ -108,7 +108,7 @@ func newHTTPClient(timeout time.Duration) *http.Client {
 	}
 }
 
-// Login authenticates against POST /api/v1/auth/login and returns a Sanctum token.
+// Login authenticates against POST /api/v1/auth/login and returns an API bearer token.
 func Login(ctx context.Context, baseURL, email, password, deviceName string, timeout time.Duration) (LoginResult, error) {
 	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	if baseURL == "" {
@@ -134,6 +134,28 @@ func Login(ctx context.Context, baseURL, email, password, deviceName string, tim
 			DeviceName: deviceName,
 		},
 	)
+}
+
+// Logout revokes the current API bearer token via POST /api/v1/auth/logout.
+// An already-expired or unauthorized token (HTTP 401) is treated as already logged out.
+func Logout(ctx context.Context, baseURL, token string, timeout time.Duration) error {
+	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	token = strings.TrimSpace(token)
+	if baseURL == "" || token == "" {
+		return nil
+	}
+
+	_, err := postJSON[struct{}, map[string]any](
+		ctx,
+		newHTTPClient(timeout),
+		baseURL+"/api/v1/auth/logout",
+		token,
+		struct{}{},
+	)
+	if errors.Is(err, ErrUnauthorized) {
+		return nil
+	}
+	return err
 }
 
 // Translate sends extracted OCR text to POST /api/v1/translate on the Laravel backend.

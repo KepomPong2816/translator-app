@@ -121,7 +121,21 @@ el.loginBtn.addEventListener("click", async () => {
   }
 });
 
-el.logoutBtn.addEventListener("click", () => {
+el.logoutBtn.addEventListener("click", async () => {
+  const app = window.go?.main?.App;
+  const baseUrl = el.baseUrl.value.trim() || "http://127.0.0.1:8000";
+  const token = el.apiToken.value.trim();
+
+  if (app?.Logout) {
+    try {
+      await app.Logout({ base_url: baseUrl, token });
+    } catch (_) {
+      // Allow local sign-out even if the backend is currently offline.
+    }
+  }
+
+  running = false;
+  el.toggleBtn.textContent = "Start";
   el.apiToken.value = "";
   readRequest();
   syncAuthUI();
