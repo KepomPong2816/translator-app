@@ -219,6 +219,13 @@ func (a *App) Stop() error {
 
 // SetClickThrough toggles click-through transparency on the overlay window.
 func (a *App) SetClickThrough(enabled bool) error {
+	a.mu.Lock()
+	selecting := a.savedRect != nil
+	a.mu.Unlock()
+	if enabled && selecting {
+		return nil
+	}
+
 	if err := window.SetClickThrough(appWindowTitle, enabled); err != nil {
 		return err
 	}

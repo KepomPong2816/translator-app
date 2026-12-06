@@ -146,7 +146,7 @@ el.lockBtn.addEventListener("click", async () => {
   const app = window.go?.main?.App;
   if (!app) return;
   try {
-    await app.SetClickThrough(true);
+    await app.ToggleClickThrough();
   } catch (err) {
     setStatus("error", String(err));
   }
