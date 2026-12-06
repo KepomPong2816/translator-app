@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Screen Dialog Translator</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="overlay-shell" class="overlay-shell">
+    <header class="titlebar">
+      <div class="title-group">
+        <span id="status-dot" class="status-dot idle" title="Idle"></span>
+        <span class="app-title">Dialog Translator</span>
+        <span id="status-text" class="status-text">Idle</span>
+        <span id="lock-pill" class="lock-pill hidden">Locked (Ctrl+Alt+T)</span>
+      </div>
+      <div class="controls">
+        <button id="toggle-btn" class="btn btn-primary" type="button">Start</button>
+        <button id="select-area-btn" class="btn" type="button" title="Drag to select screen area">Select Area</button>
+        <button id="lock-btn" class="btn" type="button" title="Lock click-through (Ctrl+Alt+T)">Lock</button>
+        <button id="settings-btn" class="btn" type="button" title="Settings">Settings</button>
+        <button id="close-btn" class="btn btn-danger" type="button" title="Close">&times;</button>
+      </div>
+    </header>
+
+    <section id="settings-panel" class="settings-panel hidden">
+      <div class="auth-row">
+        <label>
+          <span>Backend API URL</span>
+          <input id="base-url" type="text" placeholder="http://127.0.0.1:8000" />
+        </label>
+        <label>
+          <span>Email</span>
+          <input id="login-email" type="email" value="demo@example.com" placeholder="demo@example.com" />
+        </label>
+        <label>
+          <span>Password</span>
+          <input id="login-password" type="password" value="password" placeholder="password" />
+        </label>
+        <div class="auth-actions">
+          <button id="login-btn" class="btn btn-primary" type="button">Sign In</button>
+          <button id="logout-btn" class="btn hidden" type="button">Sign Out</button>
+        </div>
+      </div>
+
+      <div class="grid">
+        <label>
+          <span>Target Lang</span>
+          <input id="target-lang" type="text" value="id" placeholder="id, en, ja" />
+        </label>
+        <label>
+          <span>Poll Interval (ms)</span>
+          <input id="interval-ms" type="number" min="150" step="50" value="350" />
+        </label>
+        <label class="span-2">
+          <span>Sanctum Token (auto-filled on Sign In)</span>
+          <input id="api-token" type="password" placeholder="Sign in or paste Sanctum Bearer token" />
+        </label>
+        <label>
+          <span>Region X</span>
+          <input id="region-x" type="number" value="100" />
+        </label>
+        <label>
+          <span>Region Y</span>
+          <input id="region-y" type="number" value="600" />
+        </label>
+        <label>
+          <span>Region Width</span>
+          <input id="region-w" type="number" min="1" value="800" />
+        </label>
+        <label>
+          <span>Region Height</span>
+          <input id="region-h" type="number" min="1" value="180" />
+        </label>
+      </div>
+    </section>
+
+    <main class="subtitle-box">
+      <div class="subtitle-meta">
+        <span id="cache-badge" class="badge hidden">CACHED</span>
+        <span id="original-text" class="original-text"></span>
+      </div>
+      <div id="translated-text" class="translated-text">
+        Open Settings to Sign In, click Select Area to drag a region, then press Start.
+      </div>
+    </main>
+  </div>
+
+  <div id="region-selector" class="region-selector hidden" tabindex="-1">
+    <div class="selector-banner">Drag to select dialog area — press ESC to cancel</div>
+    <div id="selection-box" class="selection-box hidden">
+      <span id="selection-size" class="selection-size">0 &times; 0</span>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

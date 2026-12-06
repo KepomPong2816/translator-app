@@ -1,0 +1,10 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "screen-translator",
+  "outputfilename": "screen-translator",
+  "frontend:dir": "frontend",
+  "assetdir": "frontend/dist",
+  "author": {
+    "name": "Translator Team"
+  }
+}

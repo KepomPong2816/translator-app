@@ -1,0 +1,11 @@
+# Build outputs
+/build/bin/
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Dependencies & OS files
+node_modules/
+.DS_Store
+Thumbs.db
