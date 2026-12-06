@@ -102,7 +102,7 @@ func TestLoginSuccess(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"success": true,
 			"data": map[string]any{
-				"token": "sanctum-token-123",
+				"token": "api-token-123",
 				"user": map[string]any{
 					"id":    1,
 					"name":  "Demo User",
@@ -117,7 +117,7 @@ func TestLoginSuccess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Login failed: %v", err)
 	}
-	if res.Token != "sanctum-token-123" || res.User.Email != "demo@example.com" {
+	if res.Token != "api-token-123" || res.User.Email != "demo@example.com" {
 		t.Fatalf("unexpected login result: %+v", res)
 	}
 }
@@ -145,5 +145,34 @@ func TestLoginTimeout(t *testing.T) {
 	_, err := Login(context.Background(), srv.URL, "demo@example.com", "password", "", 30*time.Millisecond)
 	if !errors.Is(err, ErrNetwork) {
 		t.Fatalf("expected ErrNetwork on login timeout, got %v", err)
+	}
+}
+
+func TestLogoutSuccess(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/auth/logout" {
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+		if r.Header.Get("Authorization") != "Bearer tok-123" {
+			t.Fatalf("unexpected auth header: %s", r.Header.Get("Authorization"))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"success":true,"data":{"message":"Logged out successfully."}}`))
+	}))
+	defer srv.Close()
+
+	if err := Logout(context.Background(), srv.URL, "tok-123", 2*time.Second); err != nil {
+		t.Fatalf("Logout failed: %v", err)
+	}
+}
+
+func TestLogoutAlreadyUnauthorized(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+
+	if err := Logout(context.Background(), srv.URL, "expired-tok", time.Second); err != nil {
+		t.Fatalf("expected nil on 401 logout, got %v", err)
 	}
 }

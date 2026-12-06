@@ -34,6 +34,12 @@ type LoginRequest struct {
 	Password string `json:"password"`
 }
 
+// LogoutRequest defines the backend URL and token to revoke when signing out.
+type LogoutRequest struct {
+	BaseURL string `json:"base_url"`
+	Token   string `json:"token"`
+}
+
 // App exposes Wails-bound methods to the overlay frontend.
 type App struct {
 	ctx          context.Context
@@ -108,11 +114,19 @@ func (a *App) shutdown(_ context.Context) {
 	}
 }
 
-// Login authenticates with the Laravel backend and returns the Sanctum token and user profile.
+// Login authenticates with the Laravel backend and returns the API bearer token and user profile.
 func (a *App) Login(req LoginRequest) (api.LoginResult, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	return api.Login(ctx, req.BaseURL, req.Email, req.Password, "desktop-client", 5*time.Second)
+}
+
+// Logout stops active capture and revokes the current API bearer token on the backend.
+func (a *App) Logout(req LogoutRequest) error {
+	_ = a.Stop()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return api.Logout(ctx, req.BaseURL, req.Token, 5*time.Second)
 }
 
 // Start launches the background capture/OCR/translation loop without blocking the UI.
