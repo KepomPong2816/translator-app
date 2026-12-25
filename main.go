@@ -10,6 +10,12 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 )
 
+// Overridable at build time via -ldflags "-X main.appVersion=... -X main.defaultBackendURL=..."
+var (
+	appVersion        = "0.1.0"
+	defaultBackendURL = "http://127.0.0.1:8000"
+)
+
 //go:embed all:frontend/dist
 var assets embed.FS
 
@@ -18,10 +24,10 @@ func main() {
 
 	err := wails.Run(&options.App{
 		Title:            appWindowTitle,
-		Width:            680,
-		Height:           220,
-		MinWidth:         360,
-		MinHeight:        120,
+		Width:            720,
+		Height:           260,
+		MinWidth:         420,
+		MinHeight:        130,
 		Frameless:        true,
 		AlwaysOnTop:      true,
 		BackgroundColour: &options.RGBA{R: 0, G: 0, B: 0, A: 0},

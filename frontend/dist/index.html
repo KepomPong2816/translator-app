@@ -12,11 +12,12 @@
       <div class="title-group">
         <span id="status-dot" class="status-dot idle" title="Idle"></span>
         <span class="app-title">Dialog Translator</span>
+        <span id="quota-pill" class="quota-pill hidden">FREE 0/100</span>
         <span id="status-text" class="status-text">Idle</span>
         <span id="lock-pill" class="lock-pill hidden">Locked (Ctrl+Alt+T)</span>
       </div>
       <div class="controls">
-        <button id="toggle-btn" class="btn btn-primary" type="button">Start</button>
+        <button id="toggle-btn" class="btn btn-primary" type="button" title="Start/Stop (Ctrl+Alt+S)">Start</button>
         <button id="select-area-btn" class="btn" type="button" title="Drag to select screen area">Select Area</button>
         <button id="lock-btn" class="btn" type="button" title="Lock click-through (Ctrl+Alt+T)">Lock</button>
         <button id="settings-btn" class="btn" type="button" title="Settings">Settings</button>
@@ -25,64 +26,171 @@
     </header>
 
     <section id="settings-panel" class="settings-panel hidden">
-      <div class="auth-row">
-        <label>
-          <span>Backend API URL</span>
-          <input id="base-url" type="text" placeholder="http://127.0.0.1:8000" />
-        </label>
-        <label>
-          <span>Email</span>
-          <input id="login-email" type="email" value="demo@example.com" placeholder="demo@example.com" />
-        </label>
-        <label>
-          <span>Password</span>
-          <input id="login-password" type="password" value="password" placeholder="password" />
-        </label>
-        <div class="auth-actions">
-          <button id="login-btn" class="btn btn-primary" type="button">Sign In</button>
-          <button id="logout-btn" class="btn hidden" type="button">Sign Out</button>
-        </div>
-      </div>
+      <nav class="settings-tabs" role="tablist">
+        <button class="tab-btn active" type="button" data-tab="account">Account</button>
+        <button class="tab-btn" type="button" data-tab="ocr">OCR &amp; Capture</button>
+        <button class="tab-btn" type="button" data-tab="appearance">Appearance</button>
+      </nav>
 
-      <div class="grid">
-        <label>
-          <span>Target Lang</span>
-          <input id="target-lang" type="text" value="id" placeholder="id, en, ja" />
-        </label>
-        <label>
-          <span>Poll Interval (ms)</span>
-          <input id="interval-ms" type="number" min="150" step="50" value="350" />
-        </label>
-        <label class="span-2">
-          <span>API Bearer Token (auto-filled on Sign In)</span>
-          <input id="api-token" type="password" placeholder="Sign in or paste API Bearer token" />
-        </label>
-        <label>
-          <span>Region X</span>
-          <input id="region-x" type="number" value="100" />
-        </label>
-        <label>
-          <span>Region Y</span>
-          <input id="region-y" type="number" value="600" />
-        </label>
-        <label>
-          <span>Region Width</span>
-          <input id="region-w" type="number" min="1" value="800" />
-        </label>
-        <label>
-          <span>Region Height</span>
-          <input id="region-h" type="number" min="1" value="180" />
-        </label>
+      <div class="settings-body">
+        <!-- Tab 1: Account -->
+        <div id="tab-account" class="tab-pane">
+          <div class="row-inline">
+            <label class="grow">
+              <span>Backend API URL</span>
+              <input id="base-url" type="text" placeholder="https://api.example.com" />
+            </label>
+          </div>
+
+          <div id="signed-out-box" class="auth-box">
+            <div class="mode-switch">
+              <button id="mode-login-btn" class="chip-btn active" type="button">Sign In</button>
+              <button id="mode-register-btn" class="chip-btn" type="button">Create Account</button>
+            </div>
+            <div class="auth-grid">
+              <label id="register-name-wrap" class="hidden">
+                <span>Name</span>
+                <input id="auth-name" type="text" placeholder="Your name" />
+              </label>
+              <label>
+                <span>Email</span>
+                <input id="auth-email" type="email" placeholder="you@example.com" autocomplete="username" />
+              </label>
+              <label>
+                <span>Password</span>
+                <input id="auth-password" type="password" placeholder="Min. 8 chars for new account" autocomplete="current-password" />
+              </label>
+              <div class="auth-submit-wrap">
+                <button id="auth-submit-btn" class="btn btn-primary" type="button">Sign In</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="signed-in-box" class="account-card hidden">
+            <div class="account-top">
+              <div class="account-identity">
+                <strong id="account-name">User</strong>
+                <span id="account-email" class="muted"></span>
+              </div>
+              <div class="account-actions">
+                <span id="account-plan-badge" class="quota-pill free">FREE</span>
+                <button id="refresh-account-btn" class="btn" type="button">Refresh</button>
+                <button id="logout-btn" class="btn" type="button">Sign Out</button>
+              </div>
+            </div>
+            <div class="account-stats">
+              <span id="account-expiry" class="muted hidden"></span>
+              <span id="account-req-stat">Requests: 0 / 0</span>
+              <span id="account-char-stat">Chars: 0 / 0</span>
+            </div>
+            <div class="redeem-row">
+              <input id="license-code" type="text" placeholder="License key (PRO-XXXX-XXXX-XXXX)" />
+              <button id="redeem-btn" class="btn btn-primary" type="button">Redeem</button>
+            </div>
+          </div>
+
+          <div class="version-bar">
+            <span id="app-version" class="muted">v0.1.0</span>
+            <span id="update-status" class="muted grow"></span>
+            <button id="check-update-btn" class="btn" type="button">Check Update</button>
+            <button id="download-update-btn" class="btn btn-primary hidden" type="button">Download</button>
+          </div>
+        </div>
+
+        <!-- Tab 2: OCR & Capture -->
+        <div id="tab-ocr" class="tab-pane hidden">
+          <div class="grid">
+            <label class="span-2">
+              <span>OCR Language (Windows Native)</span>
+              <select id="ocr-lang">
+                <option value="">Auto (Windows Default)</option>
+              </select>
+            </label>
+            <label>
+              <span>Source Lang</span>
+              <select id="source-lang">
+                <option value="">Auto</option>
+                <option value="en">EN</option>
+                <option value="ja">JA</option>
+                <option value="zh">ZH</option>
+                <option value="ko">KO</option>
+              </select>
+            </label>
+            <label>
+              <span>Target Lang</span>
+              <input id="target-lang" type="text" list="target-lang-list" value="id" placeholder="id, en, ja" />
+              <datalist id="target-lang-list">
+                <option value="id"></option>
+                <option value="en"></option>
+                <option value="ja"></option>
+                <option value="zh"></option>
+                <option value="ko"></option>
+              </datalist>
+            </label>
+            <label>
+              <span>Poll Interval (ms)</span>
+              <input id="interval-ms" type="number" min="150" step="50" value="350" />
+            </label>
+            <label>
+              <span>Debounce (ms)</span>
+              <input id="debounce-ms" type="number" min="0" step="50" value="300" />
+            </label>
+            <label class="checkbox-label span-2">
+              <input id="preprocess-ocr" type="checkbox" checked />
+              <span>Preprocess small game text (2&times; upscale + contrast)</span>
+            </label>
+            <label>
+              <span>Region X</span>
+              <input id="region-x" type="number" value="100" />
+            </label>
+            <label>
+              <span>Region Y</span>
+              <input id="region-y" type="number" value="600" />
+            </label>
+            <label>
+              <span>Region Width</span>
+              <input id="region-w" type="number" min="1" value="800" />
+            </label>
+            <label>
+              <span>Region Height</span>
+              <input id="region-h" type="number" min="1" value="180" />
+            </label>
+          </div>
+          <div class="hint-text">
+            Tip: For Japanese/Chinese/Korean games, install the language pack in Windows Settings &rarr; Time &amp; language &rarr; Language &amp; region.
+          </div>
+        </div>
+
+        <!-- Tab 3: Appearance -->
+        <div id="tab-appearance" class="tab-pane hidden">
+          <div class="grid appearance-grid">
+            <label class="span-2">
+              <span>Font Size: <strong id="font-size-val">18px</strong></span>
+              <input id="font-size" type="range" min="12" max="32" step="1" value="18" />
+            </label>
+            <label class="span-2">
+              <span>Background Opacity: <strong id="opacity-val">78%</strong></span>
+              <input id="bg-opacity" type="range" min="20" max="95" step="1" value="78" />
+            </label>
+            <label class="checkbox-label span-4">
+              <input id="show-original" type="checkbox" checked />
+              <span>Show original OCR text above translation</span>
+            </label>
+          </div>
+          <div class="hint-text">
+            Hotkeys: <strong>Ctrl+Alt+S</strong> Start / Stop &bull; <strong>Ctrl+Alt+T</strong> Lock / Unlock Click-Through
+          </div>
+        </div>
       </div>
     </section>
 
     <main class="subtitle-box">
-      <div class="subtitle-meta">
+      <div id="subtitle-meta" class="subtitle-meta">
         <span id="cache-badge" class="badge hidden">CACHED</span>
         <span id="original-text" class="original-text"></span>
       </div>
       <div id="translated-text" class="translated-text">
-        Open Settings to Sign In, click Select Area to drag a region, then press Start.
+        Open Settings to Sign In, click Select Area to drag a region, then press Start (Ctrl+Alt+S).
       </div>
     </main>
   </div>

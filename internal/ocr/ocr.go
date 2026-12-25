@@ -6,9 +6,16 @@ import (
 	"strings"
 )
 
+// LanguageInfo describes an installed OCR recognizer language pack.
+type LanguageInfo struct {
+	Tag         string `json:"tag"`
+	DisplayName string `json:"display_name"`
+}
+
 // Recognizer extracts text from a captured screen image.
 type Recognizer interface {
 	Recognize(ctx context.Context, img image.Image) (string, error)
+	SetLanguage(langTag string)
 	Close() error
 }
 

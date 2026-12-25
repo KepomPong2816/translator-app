@@ -34,3 +34,25 @@ func TestListenGlobalHotkeyLifecycle(t *testing.T) {
 	cancel()
 	time.Sleep(30 * time.Millisecond)
 }
+
+func TestListenGlobalHotkeysMultiple(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows-only global hotkey test")
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	errs := ListenGlobalHotkeys(ctx, []HotkeyBinding{
+		{ID: 997, Modifiers: ModControl | ModAlt | ModShift | ModNoRepeat, VK: VkT},
+		{ID: 998, Modifiers: ModControl | ModAlt | ModShift | ModNoRepeat, VK: VkS},
+	})
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("binding %d failed: %v", i, err)
+		}
+	}
+
+	cancel()
+	time.Sleep(30 * time.Millisecond)
+}
