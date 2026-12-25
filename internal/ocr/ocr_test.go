@@ -27,9 +27,36 @@ func TestNormalizeAndHasTextChanged(t *testing.T) {
 	}
 }
 
+func TestAvailableLanguages(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows native OCR test only runs on Windows")
+	}
+
+	langs, err := AvailableLanguages()
+	if err != nil {
+		t.Fatalf("AvailableLanguages failed: %v", err)
+	}
+	if len(langs) == 0 {
+		t.Fatal("expected at least one installed Windows OCR language")
+	}
+	for _, l := range langs {
+		if l.Tag == "" || l.DisplayName == "" {
+			t.Fatalf("expected non-empty tag and display name, got %+v", l)
+		}
+	}
+}
+
 func TestWindowsRecognizerLifecycle(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("Windows native OCR test only runs on Windows")
+	}
+
+	langs, err := AvailableLanguages()
+	if err != nil {
+		t.Fatalf("AvailableLanguages failed: %v", err)
+	}
+	if len(langs) == 0 {
+		t.Fatal("expected at least one installed Windows OCR language")
 	}
 
 	rec, err := NewRecognizer()
@@ -52,7 +79,13 @@ func TestWindowsRecognizerLifecycle(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
+	rec.SetLanguage(langs[0].Tag)
 	if _, err := rec.Recognize(ctx, img); err != nil {
-		t.Fatalf("Recognize failed: %v", err)
+		t.Fatalf("Recognize with explicit lang %q failed: %v", langs[0].Tag, err)
+	}
+
+	rec.SetLanguage("")
+	if _, err := rec.Recognize(ctx, img); err != nil {
+		t.Fatalf("Recognize with default lang failed: %v", err)
 	}
 }

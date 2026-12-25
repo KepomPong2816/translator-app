@@ -16,11 +16,20 @@ const (
 	ModControl  uint32 = 0x0002
 	ModShift    uint32 = 0x0004
 	ModNoRepeat uint32 = 0x4000
+	VkS         uint32 = 0x53
 	VkT         uint32 = 0x54
 
 	wmQuit   = 0x0012
 	wmHotkey = 0x0312
 )
+
+// HotkeyBinding defines a single global Windows hotkey registration.
+type HotkeyBinding struct {
+	ID        int
+	Modifiers uint32
+	VK        uint32
+	OnTrigger func()
+}
 
 type point struct {
 	X int32
@@ -45,25 +54,47 @@ var (
 	procPostThreadMessageW = user32.NewProc("PostThreadMessageW")
 )
 
-// ListenGlobalHotkey registers a Windows system-wide hotkey and invokes onTrigger until ctx is cancelled.
-func ListenGlobalHotkey(ctx context.Context, id int, modifiers, vk uint32, onTrigger func()) error {
-	ready := make(chan error, 1)
+// ListenGlobalHotkeys registers all bindings on one locked OS thread so each
+// shortcut operates independently until ctx is cancelled. It returns a per-binding
+// error slice aligned with bindings.
+func ListenGlobalHotkeys(ctx context.Context, bindings []HotkeyBinding) []error {
+	if len(bindings) == 0 {
+		return nil
+	}
+
+	ready := make(chan []error, 1)
 
 	go func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 
 		threadID, _, _ := procGetCurrentThreadId.Call()
-		ret, _, callErr := procRegisterHotKey.Call(0, uintptr(id), uintptr(modifiers), uintptr(vk))
-		if ret == 0 {
-			ready <- fmt.Errorf("register hotkey %d: %w", id, callErr)
-			return
+		errs := make([]error, len(bindings))
+		handlers := make(map[int]func(), len(bindings))
+		registered := make([]int, 0, len(bindings))
+
+		for i, b := range bindings {
+			ret, _, callErr := procRegisterHotKey.Call(0, uintptr(b.ID), uintptr(b.Modifiers), uintptr(b.VK))
+			if ret == 0 {
+				errs[i] = fmt.Errorf("register hotkey %d: %w", b.ID, callErr)
+				continue
+			}
+			registered = append(registered, b.ID)
+			if b.OnTrigger != nil {
+				handlers[b.ID] = b.OnTrigger
+			}
 		}
+
 		defer func() {
-			_, _, _ = procUnregisterHotKey.Call(0, uintptr(id))
+			for _, id := range registered {
+				_, _, _ = procUnregisterHotKey.Call(0, uintptr(id))
+			}
 		}()
 
-		ready <- nil
+		ready <- errs
+		if len(registered) == 0 {
+			return
+		}
 
 		stopDone := make(chan struct{})
 		defer close(stopDone)
@@ -81,11 +112,29 @@ func ListenGlobalHotkey(ctx context.Context, id int, modifiers, vk uint32, onTri
 			if int32(r) <= 0 {
 				return
 			}
-			if msg.Message == wmHotkey && int(msg.WParam) == id && onTrigger != nil {
-				go onTrigger()
+			if msg.Message == wmHotkey {
+				if fn, ok := handlers[int(msg.WParam)]; ok && fn != nil {
+					go fn()
+				}
 			}
 		}
 	}()
 
 	return <-ready
+}
+
+// ListenGlobalHotkey registers a single Windows system-wide hotkey and invokes onTrigger until ctx is cancelled.
+func ListenGlobalHotkey(ctx context.Context, id int, modifiers, vk uint32, onTrigger func()) error {
+	errs := ListenGlobalHotkeys(ctx, []HotkeyBinding{
+		{
+			ID:        id,
+			Modifiers: modifiers,
+			VK:        vk,
+			OnTrigger: onTrigger,
+		},
+	})
+	if len(errs) == 0 {
+		return nil
+	}
+	return errs[0]
 }

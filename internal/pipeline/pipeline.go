@@ -27,6 +27,8 @@ type Config struct {
 	TargetLang string
 	SourceLang string
 	Interval   time.Duration
+	Preprocess bool
+	Debounce   time.Duration
 }
 
 // Update holds the latest translated dialog emitted to the overlay UI.
@@ -43,7 +45,8 @@ type Status struct {
 	Message string `json:"message"`
 }
 
-// Runner coordinates non-blocking capture -> image-hash dedup -> OCR -> text dedup -> backend API translation.
+// Runner coordinates non-blocking capture -> quantized image-hash dedup -> optional OCR preprocess ->
+// OCR -> text dedup -> typewriter debounce -> backend API translation.
 type Runner struct {
 	capturer   Capturer
 	recognizer ocr.Recognizer
@@ -89,10 +92,12 @@ func (r *Runner) Run(ctx context.Context) {
 	r.emitStatus("running", "Watching selected region")
 
 	var (
-		hasLastHash bool
-		lastHash    uint64
-		lastText    string
-		inError     bool
+		hasLastHash  bool
+		lastHash     uint64
+		lastText     string
+		pendingText  string
+		pendingSince time.Time
+		inError      bool
 	)
 
 	processFrame := func() {
@@ -104,48 +109,87 @@ func (r *Runner) Run(ctx context.Context) {
 		}
 
 		frameHash := capture.ImageHash(img)
-		if hasLastHash && frameHash == lastHash && !inError {
-			return
-		}
+		frameChanged := !hasLastHash || frameHash != lastHash || inError
 
-		rawText, err := r.recognizer.Recognize(ctx, img)
-		if err != nil {
-			if ctx.Err() != nil {
+		if frameChanged {
+			ocrImg := img
+			if r.cfg.Preprocess {
+				if processed := capture.PreprocessForOCR(img); processed != nil {
+					ocrImg = processed
+				}
+			}
+
+			rawText, err := r.recognizer.Recognize(ctx, ocrImg)
+			if err != nil {
+				if ctx.Err() != nil {
+					return
+				}
+				inError = true
+				r.emitStatus("error", "OCR failed: "+err.Error())
 				return
 			}
-			inError = true
-			r.emitStatus("error", "OCR failed: "+err.Error())
-			return
-		}
 
-		hasLastHash = true
-		lastHash = frameHash
+			hasLastHash = true
+			lastHash = frameHash
 
-		normalized := ocr.NormalizeText(rawText)
-		if !ocr.HasTextChanged(lastText, normalized) {
-			if inError {
-				inError = false
-				r.emitStatus("running", "Watching selected region")
-			}
-			return
-		}
-
-		res, err := r.translator.Translate(ctx, normalized, r.cfg.TargetLang, r.cfg.SourceLang)
-		if err != nil {
-			if ctx.Err() != nil {
+			normalized := ocr.NormalizeText(rawText)
+			if !ocr.HasTextChanged(lastText, normalized) {
+				pendingText = ""
+				if inError {
+					inError = false
+					r.emitStatus("running", "Watching selected region")
+				}
 				return
 			}
-			inError = true
-			if errors.Is(err, api.ErrNetwork) {
-				r.emitStatus("offline", "Network offline — retrying automatically")
+
+			if r.cfg.Debounce > 0 {
+				if normalized != pendingText {
+					pendingText = normalized
+					pendingSince = time.Now()
+					return
+				}
+				if time.Since(pendingSince) < r.cfg.Debounce {
+					return
+				}
 			} else {
+				pendingText = normalized
+			}
+		} else {
+			// Flush debounced text once it stays stable on a stationary frame.
+			if pendingText == "" || time.Since(pendingSince) < r.cfg.Debounce {
+				return
+			}
+		}
+
+		textToTranslate := pendingText
+		res, err := r.translator.Translate(ctx, textToTranslate, r.cfg.TargetLang, r.cfg.SourceLang)
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			if errors.Is(err, api.ErrQuotaExceeded) {
+				// Advance lastText so we don't spam 403 every poll tick for the same line.
+				lastText = textToTranslate
+				pendingText = ""
+				inError = false
+				r.emitStatus("error", "Daily quota exceeded — upgrade to Pro in Settings")
+				return
+			}
+			inError = true
+			switch {
+			case errors.Is(err, api.ErrNetwork):
+				r.emitStatus("offline", "Network offline — retrying automatically")
+			case errors.Is(err, api.ErrUnauthorized):
+				r.emitStatus("error", "Session expired — please sign in again")
+			default:
 				r.emitStatus("error", err.Error())
 			}
 			// Do not advance lastText so the dialog retries cleanly when connectivity returns.
 			return
 		}
 
-		lastText = normalized
+		lastText = textToTranslate
+		pendingText = ""
 		if inError {
 			inError = false
 			r.emitStatus("running", "Watching selected region")
