@@ -1,0 +1,130 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (e.g. v0.3.0)
+        required: true
+        type: string
+      backend_url:
+        description: Override default backend URL (optional)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CGO_ENABLED: "0"
+
+jobs:
+  verify:
+    name: Verify Before Release
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: true
+
+      - name: Check formatting (gofmt)
+        run: |
+          $unformatted = gofmt -l .
+          if ($unformatted) {
+            Write-Error "Unformatted Go files:`n$unformatted"
+            exit 1
+          }
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Static security scan
+        run: |
+          $keyMatches = Get-ChildItem -Recurse -File -Include *.go,*.js,*.html,*.css |
+            Select-String -Pattern 'sk-[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}|DEEP[L_].*KEY\s*[:=]|OPENAI.*KEY\s*[:=]|GEMINI.*KEY\s*[:=]'
+          if ($keyMatches) {
+            Write-Error "Potential hardcoded API key detected:`n$($keyMatches | Out-String)"
+            exit 1
+          }
+
+          $storageMatches = Select-String -Path "frontend/dist/app.js" -Pattern 'localStorage\.setItem.*(token|password)'
+          if ($storageMatches) {
+            Write-Error "Sensitive value written to localStorage:`n$($storageMatches | Out-String)"
+            exit 1
+          }
+
+      - name: Run tests
+        run: go test -count=1 ./...
+
+  release:
+    name: Build & Publish GitHub Release
+    needs: verify
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: true
+
+      - name: Build Windows executable & checksums
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_BACKEND_URL: ${{ inputs.backend_url }}
+          VAR_BACKEND_URL: ${{ vars.BACKEND_URL }}
+        run: |
+          $tag = if ($env:INPUT_TAG) { $env:INPUT_TAG } else { "${{ github.ref_name }}" }
+          $ver = $tag.TrimStart("v")
+          $backendURL = if ($env:INPUT_BACKEND_URL) {
+            $env:INPUT_BACKEND_URL
+          } elseif ($env:VAR_BACKEND_URL) {
+            $env:VAR_BACKEND_URL
+          } else {
+            "https://api-translator.indratama.xyz"
+          }
+          $backendURL = $backendURL.TrimEnd("/")
+
+          Write-Host "Building v$ver -> $backendURL"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $out = "dist/screen-translator-windows-amd64.exe"
+          $ldflags = "-H windowsgui -s -w -X main.appVersion=$ver -X main.defaultBackendURL=$backendURL"
+          go build -trimpath -tags desktop,production -ldflags $ldflags -o $out .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $hash = (Get-FileHash -Algorithm SHA256 -Path $out).Hash.ToLower()
+          Set-Content -Path dist/checksums.txt -Value "$hash  screen-translator-windows-amd64.exe" -Encoding ascii
+          Get-Content dist/checksums.txt
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          $tag = if ($env:INPUT_TAG) { $env:INPUT_TAG } else { "${{ github.ref_name }}" }
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag dist/screen-translator-windows-amd64.exe dist/checksums.txt --clobber
+          } else {
+            gh release create $tag dist/screen-translator-windows-amd64.exe dist/checksums.txt --title "Screen Dialog Translator $tag" --generate-notes
+          }

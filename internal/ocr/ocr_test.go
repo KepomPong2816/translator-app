@@ -4,6 +4,7 @@ import (
 	"context"
 	"image"
 	"image/color"
+	"os"
 	"runtime"
 	"testing"
 	"time"
@@ -34,9 +35,15 @@ func TestAvailableLanguages(t *testing.T) {
 
 	langs, err := AvailableLanguages()
 	if err != nil {
+		if os.Getenv("CI") != "" {
+			t.Skipf("skipping Windows OCR language pack check on headless CI (err=%v)", err)
+		}
 		t.Fatalf("AvailableLanguages failed: %v", err)
 	}
 	if len(langs) == 0 {
+		if os.Getenv("CI") != "" {
+			t.Skip("skipping Windows OCR language pack check on headless CI (count=0)")
+		}
 		t.Fatal("expected at least one installed Windows OCR language")
 	}
 	for _, l := range langs {
@@ -53,9 +60,15 @@ func TestWindowsRecognizerLifecycle(t *testing.T) {
 
 	langs, err := AvailableLanguages()
 	if err != nil {
+		if os.Getenv("CI") != "" {
+			t.Skipf("skipping Windows OCR lifecycle test on headless CI (err=%v)", err)
+		}
 		t.Fatalf("AvailableLanguages failed: %v", err)
 	}
 	if len(langs) == 0 {
+		if os.Getenv("CI") != "" {
+			t.Skip("skipping Windows OCR lifecycle test on headless CI (count=0)")
+		}
 		t.Fatal("expected at least one installed Windows OCR language")
 	}
 

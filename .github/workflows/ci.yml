@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CGO_ENABLED: "0"
+
+jobs:
+  check:
+    name: Verify & Build (windows/amd64)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: true
+
+      - name: Check formatting (gofmt)
+        run: |
+          $unformatted = gofmt -l .
+          if ($unformatted) {
+            Write-Error "Unformatted Go files:`n$unformatted"
+            exit 1
+          }
+
+      - name: Verify modules
+        run: go mod verify
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Static security scan
+        run: |
+          $keyMatches = Get-ChildItem -Recurse -File -Include *.go,*.js,*.html,*.css |
+            Select-String -Pattern 'sk-[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}|DEEP[L_].*KEY\s*[:=]|OPENAI.*KEY\s*[:=]|GEMINI.*KEY\s*[:=]'
+          if ($keyMatches) {
+            Write-Error "Potential hardcoded API key detected:`n$($keyMatches | Out-String)"
+            exit 1
+          }
+
+          $storageMatches = Select-String -Path "frontend/dist/app.js" -Pattern 'localStorage\.setItem.*(token|password)'
+          if ($storageMatches) {
+            Write-Error "Sensitive value written to localStorage:`n$($storageMatches | Out-String)"
+            exit 1
+          }
+
+      - name: Run tests
+        run: go test -count=1 -v ./...
+
+      - name: Build production Windows binary
+        run: |
+          New-Item -ItemType Directory -Force -Path build/bin | Out-Null
+          $ldflags = "-H windowsgui -s -w -X main.appVersion=0.0.0-ci -X main.defaultBackendURL=https://api-translator.indratama.xyz"
+          go build -trimpath -tags desktop,production -ldflags $ldflags -o build/bin/screen-translator.exe .
+          if (-not (Test-Path build/bin/screen-translator.exe)) {
+            throw "Compiled binary missing"
+          }
+          $pe = [System.IO.File]::ReadAllBytes("build/bin/screen-translator.exe")[0..1]
+          $magic = ($pe | ForEach-Object { $_.ToString("X2") }) -join " "
+          if ($magic -ne "4D 5A") {
+            throw "Unexpected PE header: $magic"
+          }
+          Write-Host "PE header verified: $magic ($((Get-Item build/bin/screen-translator.exe).Length) bytes)"

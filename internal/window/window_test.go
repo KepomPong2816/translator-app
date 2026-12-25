@@ -2,6 +2,7 @@ package window
 
 import (
 	"context"
+	"os"
 	"runtime"
 	"testing"
 	"time"
@@ -10,6 +11,9 @@ import (
 func TestVirtualScreenBounds(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("Windows-only screen metrics test")
+	}
+	if os.Getenv("CI") != "" {
+		t.Skip("skipping interactive Win32 desktop test on headless CI")
 	}
 
 	b := VirtualScreenBounds()
@@ -21,6 +25,9 @@ func TestVirtualScreenBounds(t *testing.T) {
 func TestListenGlobalHotkeyLifecycle(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("Windows-only global hotkey test")
+	}
+	if os.Getenv("CI") != "" {
+		t.Skip("skipping interactive Win32 desktop test on headless CI")
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -38,6 +45,9 @@ func TestListenGlobalHotkeyLifecycle(t *testing.T) {
 func TestListenGlobalHotkeysMultiple(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("Windows-only global hotkey test")
+	}
+	if os.Getenv("CI") != "" {
+		t.Skip("skipping interactive Win32 desktop test on headless CI")
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
